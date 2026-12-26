@@ -271,7 +271,7 @@ export default function SymptomCheckerView({
                 style={{ justifyContent: 'space-between' }}
               >
                 <div className="tp-section" style={{ gap: 10 }}>
-                  <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                       <h3 className="tp-title-lg">{item.name}</h3>
                       <span className="tp-mono-primary tabular-nums">

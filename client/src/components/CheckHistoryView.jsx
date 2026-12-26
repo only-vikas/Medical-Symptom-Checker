@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../services/api';
 import SearchInput from './SearchInput';
 import LoadingState from './LoadingState';
@@ -33,6 +33,7 @@ export default function CheckHistoryView({
   const [saving, setSaving] = useState(false);
   const [updateToast, setUpdateToast] = useState('');
   const [error, setError] = useState('');
+  const editPanelRef = useRef(null);
 
   // Auto-select the latest check for inline editing when records load
   useEffect(() => {
@@ -96,6 +97,11 @@ export default function CheckHistoryView({
     setDraftLabel(record.patient_label || 'Self Check');
     setDraftNotes(record.notes || '');
     setError('');
+    if (window.innerWidth <= 900) {
+      setTimeout(() => {
+        editPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
   }
 
   function toggleDraftSymptom(id) {
@@ -201,7 +207,7 @@ export default function CheckHistoryView({
                     key={rec.id}
                     className={`tp-card ${isEditing ? 'tp-card-editing' : ''}`}
                   >
-                    <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                    <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                       <div>
                         <h3 className="tp-title-lg">{rec.predicted_disease_name}</h3>
                         <p className="tp-mono-sm tabular-nums" style={{ margin: '4px 0 0' }}>
@@ -260,7 +266,7 @@ export default function CheckHistoryView({
         </section>
 
         {/* Right 5 Cols: Inline Symptom Update Panel */}
-        <section>
+        <section ref={editPanelRef}>
           <article className="tp-card">
             {!editingRecord ? (
               <p style={{ margin: 0, color: 'var(--tp-on-surface-variant)' }}>

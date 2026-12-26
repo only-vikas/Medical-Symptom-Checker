@@ -104,7 +104,7 @@ export default function DirectoryView() {
                     style={{ justifyContent: 'space-between' }}
                   >
                     <div className="tp-section" style={{ gap: 10 }}>
-                      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                         <div>
                           <h3 className="tp-title-lg">{disease.name}</h3>
                           <span className="tp-mono-sm">{disease.category}</span>

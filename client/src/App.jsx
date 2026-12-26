@@ -193,7 +193,8 @@ export default function App() {
             <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
               neurology
             </span>
-            Naive Bayes · {classCount} Conditions
+            <span>Naive Bayes</span>
+            <span className="tp-badge-desktop-only"> · {classCount} Conditions</span>
             {acc ? ` · ${(acc * 100).toFixed(1)}%` : ''}
           </span>
         </div>
