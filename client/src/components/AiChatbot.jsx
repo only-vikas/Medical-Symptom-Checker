@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../services/api';
 
 const QUICK_PROMPTS = [
-  'Explain my top predicted condition in simple terms.',
-  'What self-care precautions are recommended right now?',
-  'What warning signs mean I should see a doctor urgently?'
+  'Explain my top predicted condition in plain English.',
+  'What safe home-care precautions should I follow right now?',
+  'Which warning signs mean I should see a doctor today?'
 ];
 
 export default function AiChatbot({
@@ -17,7 +17,7 @@ export default function AiChatbot({
     {
       role: 'assistant',
       content:
-        'Hello! I am your NVIDIA Nemotron Medical Assistant. Select symptoms on the left or ask me any question about possible conditions, precautions, or when to seek clinical care.'
+        'Hello! I am your TriagePulse Clinical AI Assistant powered by NVIDIA Nemotron. Select your symptoms above and ask me about likely conditions, precautions, or when to seek medical care.'
     }
   ]);
   const [input, setInput] = useState('');
@@ -89,52 +89,64 @@ export default function AiChatbot({
   }
 
   return (
-    <section className="card">
-      <div className="card-header">
+    <section className="tp-card">
+      <div className="tp-card-head">
         <div>
-          <h2 className="card-title">AI Medical Assistant (NVIDIA Nemotron)</h2>
-          <p className="card-subtitle">
-            Context-aware guidance grounded on your {selectedSymptomNames.length} selected symptom(s).
+          <h2 className="tp-headline-md">AI Medical Assistant (NVIDIA Nemotron)</h2>
+          <p style={{ margin: '2px 0 0', color: 'var(--tp-on-surface-variant)' }}>
+            Grounded on {selectedSymptomNames.length} selected symptom(s) and ML diagnosis probabilities.
           </p>
         </div>
-        <span className="brand-badge">Live AI</span>
+        <span className="tp-model-badge">
+          <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+            smart_toy
+          </span>
+          Live Stream
+        </span>
       </div>
 
-      <div className="prompt-suggestions">
-        {QUICK_PROMPTS.map((q) => (
+      <div className="tp-chip-list-tight">
+        {QUICK_PROMPTS.map((prompt) => (
           <button
-            key={q}
+            key={prompt}
             type="button"
-            className="prompt-chip"
+            className="tp-cat-chip"
             disabled={streaming}
-            onClick={() => sendPrompt(q)}
+            onClick={() => sendPrompt(prompt)}
           >
-            {q}
+            {prompt}
           </button>
         ))}
       </div>
 
-      {error && <div className="alert-error">{error}</div>}
+      {error && <div className="tp-alert-error">{error}</div>}
 
-      <div className="chat-window" aria-live="polite">
+      <div className="tp-chat-messages" aria-live="polite">
         {messages.map((msg, idx) => (
-          <div key={idx} className={`chat-bubble ${msg.role}`}>
+          <div key={idx} className={`tp-bubble ${msg.role}`}>
             {msg.content || (streaming && idx === messages.length - 1 ? 'Thinking...' : '')}
           </div>
         ))}
         <div ref={chatEndRef} />
       </div>
 
-      <form className="chat-form" onSubmit={handleSubmit}>
+      <form className="tp-chat-form" onSubmit={handleSubmit}>
         <input
           type="text"
-          className="text-input"
+          className="tp-text-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about symptoms, precautions, or red flags..."
+          placeholder="Ask about your symptoms, precautions, or red-flag signs..."
           disabled={streaming}
         />
-        <button type="submit" className="btn btn-primary" disabled={streaming || !input.trim()}>
+        <button
+          type="submit"
+          className="tp-btn tp-btn-primary"
+          disabled={streaming || !input.trim()}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true">
+            send
+          </span>
           {streaming ? 'Streaming...' : 'Send'}
         </button>
       </form>

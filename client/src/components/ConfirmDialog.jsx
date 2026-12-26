@@ -2,8 +2,8 @@ export default function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'Delete',
-  cancelLabel = 'Cancel',
+  confirmLabel = 'Confirm Removal',
+  cancelLabel = 'Keep Record',
   busy = false,
   onConfirm,
   onCancel
@@ -11,20 +11,45 @@ export default function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-      <div className="modal-panel">
-        <h3 id="confirm-title" className="card-title">{title}</h3>
-        <p className="card-subtitle" style={{ marginTop: 8, fontSize: '0.9rem' }}>
+    <div className="tp-modal-backdrop">
+      <div
+        className="tp-modal-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-title"
+        aria-describedby="delete-desc"
+      >
+        <header className="tp-modal-header">
+          <span className="tp-modal-warn-icon">
+            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
+              warning
+            </span>
+          </span>
+          <h2 id="delete-title" className="tp-title-lg">
+            {title}
+          </h2>
+        </header>
+        <p id="delete-desc" style={{ margin: 0, color: 'var(--tp-on-surface-variant)' }}>
           {message}
         </p>
-        <div className="modal-actions">
-          <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+        <footer className="tp-modal-actions">
+          <button
+            type="button"
+            className="tp-btn tp-btn-secondary"
+            onClick={onCancel}
+            disabled={busy}
+          >
             {cancelLabel}
           </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
-            {busy ? 'Deleting...' : confirmLabel}
+          <button
+            type="button"
+            className="tp-btn tp-btn-danger"
+            onClick={onConfirm}
+            disabled={busy}
+          >
+            {busy ? 'Removing...' : confirmLabel}
           </button>
-        </div>
+        </footer>
       </div>
     </div>
   );

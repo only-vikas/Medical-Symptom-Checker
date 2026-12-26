@@ -1,9 +1,12 @@
 export default function SearchInput({ value, onChange, placeholder = 'Search...', ariaLabel }) {
   return (
-    <div className="search-box">
+    <label className="tp-search-wrap">
+      <span className="material-symbols-outlined tp-search-icon" aria-hidden="true">
+        search
+      </span>
       <input
-        type="text"
-        className="search-input"
+        type="search"
+        className="tp-search-input"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -12,13 +15,15 @@ export default function SearchInput({ value, onChange, placeholder = 'Search...'
       {value && (
         <button
           type="button"
-          className="search-clear"
+          className="tp-search-clear"
           onClick={() => onChange('')}
           aria-label="Clear search"
         >
-          ×
+          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+            close
+          </span>
         </button>
       )}
-    </div>
+    </label>
   );
 }
