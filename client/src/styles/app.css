@@ -127,15 +127,11 @@ textarea {
   color: inherit;
 }
 
-.tp-brand-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.tp-brand-logo {
   width: 36px;
   height: 36px;
-  border-radius: var(--tp-radius-md);
-  background: var(--tp-primary);
-  color: var(--tp-on-primary);
+  object-fit: contain;
+  display: block;
 }
 
 .tp-brand-title {
@@ -339,6 +335,11 @@ textarea {
   color: var(--tp-on-surface);
   font-size: 14px;
   line-height: 21px;
+}
+
+.tp-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .tp-search-input::placeholder,
@@ -727,9 +728,10 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  max-height: 300px;
+  min-height: 380px;
+  max-height: 480px;
   overflow-y: auto;
-  padding: 12px;
+  padding: 16px;
   border-radius: var(--tp-radius-md);
   background: var(--tp-surface-low);
   border: 1px solid var(--tp-surface-highest);

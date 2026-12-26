@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from './services/api';
 import SymptomCheckerView from './components/SymptomCheckerView';
 import DirectoryView from './components/DirectoryView';
 import CheckHistoryView from './components/CheckHistoryView';
+import AiChatbot from './components/AiChatbot';
 import ConfirmDialog from './components/ConfirmDialog';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
 
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [queuedPrompt, setQueuedPrompt] = useState('');
 
   const loadBootstrapData = useCallback(async () => {
     setLoadingSymptoms(true);
@@ -130,12 +132,17 @@ export default function App() {
     }
   }
 
+  const selectedSymptomNames = useMemo(() => {
+    const idSet = new Set(selectedIds);
+    return symptoms.filter((s) => idSet.has(s.id)).map((s) => s.name);
+  }, [symptoms, selectedIds]);
+
   const acc = health?.model?.evaluation?.selected_metrics?.accuracy;
   const classCount = health?.model?.datasetStats?.num_classes || 18;
 
   return (
     <div className="tp-shell">
-      {/* Shared Stitch Clinical Header Shell */}
+      {/* Shared Clinical Header Shell */}
       <header className="tp-header">
         <div className="tp-header-inner">
           <button
@@ -143,15 +150,12 @@ export default function App() {
             className="tp-brand"
             onClick={() => setActiveTab('checker')}
           >
-            <span className="tp-brand-icon">
-              <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-                clinical_notes
-              </span>
-            </span>
-            <div>
-              <span className="tp-brand-title">TriagePulse</span>
-              <span className="tp-brand-sub">Clinical AI</span>
-            </div>
+            <img
+              src="/logo.png"
+              alt="Medical Symptom Checker logo"
+              className="tp-brand-logo"
+            />
+            <span className="tp-brand-title" style={{ fontSize: 16 }}>Medical Symptom Checker</span>
           </button>
 
           <nav className="tp-nav" aria-label="Primary clinical views">
@@ -175,6 +179,13 @@ export default function App() {
               onClick={() => setActiveTab('history')}
             >
               Check History ({checks.length})
+            </button>
+            <button
+              type="button"
+              className={`tp-nav-btn ${activeTab === 'chatbot' ? 'active' : ''}`}
+              onClick={() => setActiveTab('chatbot')}
+            >
+              AI Chatbot
             </button>
           </nav>
 
@@ -209,6 +220,10 @@ export default function App() {
             onDismissToast={() => setSavedToast('')}
             onOpenHistory={() => setActiveTab('history')}
             onSaveCheck={handleCreateCheck}
+            onAskAi={(prompt) => {
+              setQueuedPrompt(prompt);
+              setActiveTab('chatbot');
+            }}
           />
         )}
 
@@ -224,6 +239,16 @@ export default function App() {
             onRequestDelete={setDeleteTarget}
           />
         )}
+
+        <div style={{ display: activeTab === 'chatbot' ? 'block' : 'none' }}>
+          <AiChatbot
+            selectedSymptomNames={selectedSymptomNames}
+            predictions={predictions}
+            queuedPrompt={queuedPrompt}
+            onClearQueuedPrompt={() => setQueuedPrompt('')}
+            onBackToChecker={() => setActiveTab('checker')}
+          />
+        </div>
       </main>
 
       <ConfirmDialog

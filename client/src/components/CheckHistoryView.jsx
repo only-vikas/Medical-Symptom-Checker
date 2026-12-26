@@ -223,10 +223,10 @@ export default function CheckHistoryView({
                     <footer className="tp-card-footer">
                       <button
                         type="button"
-                        className="tp-btn tp-btn-secondary tp-btn-sm"
+                        className={`tp-btn tp-btn-sm ${isEditing ? 'tp-btn-primary' : 'tp-btn-secondary'}`}
                         onClick={() => startEdit(rec)}
                       >
-                        {isEditing ? 'Editing Now' : 'Edit Symptoms'}
+                        Edit
                       </button>
                       <button
                         type="button"

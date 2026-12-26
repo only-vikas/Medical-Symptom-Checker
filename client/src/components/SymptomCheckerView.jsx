@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import SearchInput from './SearchInput';
 import LoadingState from './LoadingState';
 import SeverityBadge from './SeverityBadge';
-import AiChatbot from './AiChatbot';
 
 export default function SymptomCheckerView({
   symptoms,
@@ -20,11 +19,11 @@ export default function SymptomCheckerView({
   savedToast,
   onDismissToast,
   onOpenHistory,
-  onSaveCheck
+  onSaveCheck,
+  onAskAi
 }) {
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
-  const [queuedPrompt, setQueuedPrompt] = useState('');
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(symptoms.map((s) => s.category))).sort();
@@ -49,7 +48,6 @@ export default function SymptomCheckerView({
     () => symptoms.filter((s) => selectedSet.has(s.id)),
     [symptoms, selectedSet]
   );
-  const selectedNames = useMemo(() => selectedObjects.map((s) => s.name), [selectedObjects]);
 
   return (
     <>
@@ -298,7 +296,7 @@ export default function SymptomCheckerView({
                       type="button"
                       className="tp-btn tp-btn-secondary tp-btn-sm"
                       onClick={() =>
-                        setQueuedPrompt(
+                        onAskAi(
                           `My top predicted match is ${item.name} (${Math.round(item.confidence)}% confidence). Please explain what it is and what precautions I should take.`
                         )
                       }
@@ -315,14 +313,6 @@ export default function SymptomCheckerView({
           </div>
         )}
       </section>
-
-      {/* NVIDIA Nemotron AI Medical Assistant */}
-      <AiChatbot
-        selectedSymptomNames={selectedNames}
-        predictions={predictions}
-        queuedPrompt={queuedPrompt}
-        onClearQueuedPrompt={() => setQueuedPrompt('')}
-      />
     </>
   );
 }

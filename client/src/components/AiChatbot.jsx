@@ -7,17 +7,32 @@ const QUICK_PROMPTS = [
   'Which warning signs mean I should see a doctor today?'
 ];
 
+/**
+ * Lightweight inline formatter for **bold** spans so AI responses
+ * render cleanly without raw markdown asterisks.
+ */
+function renderFormattedText(text) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
 export default function AiChatbot({
   selectedSymptomNames,
   predictions,
   queuedPrompt,
-  onClearQueuedPrompt
+  onClearQueuedPrompt,
+  onBackToChecker
 }) {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
       content:
-        'Hello! I am your TriagePulse Clinical AI Assistant powered by NVIDIA Nemotron. Select your symptoms above and ask me about likely conditions, precautions, or when to seek medical care.'
+        'Hello! I am your Medical Symptom Checker AI Assistant powered by NVIDIA Nemotron. Select symptoms in the Symptom Checker tab or ask me directly about conditions, precautions, or when to seek clinical care.'
     }
   ]);
   const [input, setInput] = useState('');
@@ -88,22 +103,47 @@ export default function AiChatbot({
     sendPrompt(input);
   }
 
+  const topMatch = predictions?.[0];
+
   return (
     <section className="tp-card">
       <div className="tp-card-head">
         <div>
-          <h2 className="tp-headline-md">AI Medical Assistant (NVIDIA Nemotron)</h2>
-          <p style={{ margin: '2px 0 0', color: 'var(--tp-on-surface-variant)' }}>
-            Grounded on {selectedSymptomNames.length} selected symptom(s) and ML diagnosis probabilities.
+          <h1 className="tp-headline-md">AI Medical Assistant (NVIDIA Nemotron)</h1>
+          <p style={{ margin: '4px 0 0', color: 'var(--tp-on-surface-variant)' }}>
+            Grounded on {selectedSymptomNames.length} selected symptom(s)
+            {topMatch ? ` · Top ML match: ${topMatch.name} (${Math.round(topMatch.confidence)}%)` : ''}.
           </p>
         </div>
-        <span className="tp-model-badge">
-          <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
-            smart_toy
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {onBackToChecker && (
+            <button
+              type="button"
+              className="tp-btn tp-btn-secondary tp-btn-sm"
+              onClick={onBackToChecker}
+            >
+              Adjust Symptoms
+            </button>
+          )}
+          <span className="tp-model-badge">
+            <span className="material-symbols-outlined" style={{ fontSize: 14 }} aria-hidden="true">
+              smart_toy
+            </span>
+            Live Stream
           </span>
-          Live Stream
-        </span>
+        </div>
       </div>
+
+      {selectedSymptomNames.length > 0 && (
+        <div className="tp-advice-box" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+          <strong>Active context:</strong>
+          {selectedSymptomNames.map((name) => (
+            <span key={name} className="tp-glossary-pill" style={{ padding: '2px 10px' }}>
+              {name}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="tp-chip-list-tight">
         {QUICK_PROMPTS.map((prompt) => (
@@ -124,7 +164,11 @@ export default function AiChatbot({
       <div className="tp-chat-messages" aria-live="polite">
         {messages.map((msg, idx) => (
           <div key={idx} className={`tp-bubble ${msg.role}`}>
-            {msg.content || (streaming && idx === messages.length - 1 ? 'Thinking...' : '')}
+            {msg.content
+              ? renderFormattedText(msg.content)
+              : streaming && idx === messages.length - 1
+                ? 'Thinking...'
+                : ''}
           </div>
         ))}
         <div ref={chatEndRef} />

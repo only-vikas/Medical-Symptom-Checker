@@ -5,7 +5,7 @@ export default function SearchInput({ value, onChange, placeholder = 'Search...'
         search
       </span>
       <input
-        type="search"
+        type="text"
         className="tp-search-input"
         value={value}
         onChange={(e) => onChange(e.target.value)}
