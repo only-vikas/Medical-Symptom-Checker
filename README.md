@@ -1,67 +1,290 @@
-# MedCheck AI — Medical Symptom Checker
+# Medical Symptom Checker
 
-A full-stack **React.js + Express.js + Neon PostgreSQL + Custom ML + NVIDIA Nemotron AI** clinical symptom checker built from scratch with minimal dependencies and clean separation of concerns.
+A full-stack **React.js + Express.js + Neon PostgreSQL + Custom Machine Learning + NVIDIA Nemotron AI** clinical symptom checker and triage application built from scratch with minimal dependencies and clean separation of concerns.
 
-## Architecture Overview
+---
 
+## Architecture & Tech Stack
+
+The application follows a decoupled three-tier architecture: a React SPA built from scratch without external UI component libraries, a stateless Express REST/SSE API layer, a Neon Serverless PostgreSQL persistence store, and an offline-trained supervised ML classifier served in-memory for sub-millisecond inference.
+
+```mermaid
+flowchart LR
+  UI["React 19 SPA (Vite + Custom CSS)\nclient/"] -->|"/api (Vite Dev Proxy)"| API["Express.js REST & SSE Server\nserver/index.js"]
+  API -->|"SQL Queries (pg Pool)"| DB[("Neon PostgreSQL\n4 Normalized Tables")]
+  API -->|"In-Memory Inference"| ML["Trained Bernoulli Naive Bayes\nml/trained_model.json"]
+  API -->|"HTTPS SSE Stream"| AI["OpenRouter API\nnvidia/nemotron-3.5-super-vl:free"]
 ```
-React Client (client/)  ──[/api proxy]──▶  Express REST API (server/)
-                                                ├── Neon PostgreSQL (pg Pool)
-                                                ├── Trained ML Predictor (ml/trained_model.json)
-                                                └── OpenRouter Streaming AI (nvidia/nemotron-3.5-super-vl:free)
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Frontend** | React 19, Vite 6, Custom CSS Design Tokens | Component-driven UI built from scratch with custom state management, accessible dialogs, and skeleton loaders |
+| **Backend** | Node.js 22, Express 4, `pg`, `cors`, `dotenv` | RESTful CRUD endpoints, query filtering, ML enrichment, and Server-Sent Events (SSE) AI streaming |
+| **Database** | PostgreSQL (Neon Tech Serverless) | Relational catalog of symptoms/diseases and persistent symptom check history |
+| **Machine Learning** | Python 3 (Standard Library), `ml/train.py` | Dataset generation, stratified 80/20 split, model comparison, and JSON artifact export (`97.78%` test accuracy) |
+| **Generative AI** | OpenRouter (`nvidia/nemotron-3.5-super-vl:free`) | Context-aware clinical guidance chatbot grounded on active symptoms and ML predictions |
+
+---
+
+## Key Features
+
+1. **Symptom Records & Directory (Read & Search + Loading States)**
+   - Browse and search **36 canonical symptoms** and **18 medical conditions** persisted in Neon PostgreSQL.
+   - Displays structured skeleton loading states during API fetches and offers an interactive symptom glossary with category details.
+2. **Interactive Symptom Check & Live ML Diagnosis (Create)**
+   - Filter symptoms by category (`Respiratory`, `ENT`, `Neurological`, `Gastrointestinal`, etc.) or keyword search.
+   - Real-time ML classification predicts top matching conditions with confidence scores, care urgency badges (`Home care first`, `Rest & monitor`, `See a doctor today`), clinical descriptions, precautions, and doctor-visit criteria.
+   - Persist checks with custom labels and notes to Neon PostgreSQL.
+3. **Inline Symptom Update & Instant Re-Ranking (Update)**
+   - Select any saved record in **Check History** to edit its label, notes, or symptom pills in a split-pane editor.
+   - Disease suggestions recalculate live via `/api/predict` as symptoms are toggled before saving updates via `PUT /api/checks/:id`.
+4. **Safe Record Removal (Delete)**
+   - Clicking **Delete Record** opens an accessible confirmation dialog (`role="alertdialog"`) preventing accidental data loss before issuing `DELETE /api/checks/:id`.
+5. **Trained ML Classifier + NVIDIA Nemotron AI Chatbot**
+   - Supervised ML model trained from scratch on 900 patient presentation samples (`ml/dataset/symptom_disease_dataset.csv`).
+   - Dedicated **AI Chatbot** tab streams real-time explanations from NVIDIA Nemotron grounded on the user's currently selected symptoms and top ML matches.
+
+---
+
+## Screenshots & Feature Walkthrough
+
+### 1. Symptom Checker (Create & Live ML Prediction)
+Users search or filter symptoms across 10 clinical categories, toggle symptom pills, attach optional labels/notes, view ranked ML predictions with clinical guidance, and save checks to Neon PostgreSQL.
+
+![Symptom Checker](docs/screenshots/symptom-checker.jpg)
+
+### 2. Symptoms & Diseases Directory (Read, Search & Loading State)
+A searchable patient guide presenting all 18 conditions, associated symptom pills, care urgency badges, precautions, and a clickable symptom glossary backed by PostgreSQL `ILIKE` search queries.
+
+![Directory](docs/screenshots/directory.jpg)
+
+### 3. Check History & Inline Symptom Management (Update & Delete)
+A split 7/5 workspace displaying saved checks from Neon PostgreSQL alongside an inline symptom editor that updates AI suggestions instantaneously and guards deletion behind a confirmation modal.
+
+![Check History](docs/screenshots/check-history.jpg)
+
+### 4. AI Medical Assistant (NVIDIA Nemotron Live Stream)
+Accessible directly from the top navigation bar (or via **"Ask AI about [Condition]"** on any prediction card), this view streams responses over SSE while keeping selected symptom context visible.
+
+![AI Chatbot](docs/screenshots/ai-chatbot.png)
+
+---
+
+## Project User Workflow
+
+```mermaid
+flowchart TD
+  Start["Open Symptom Checker Tab"] --> Select["Search / Filter & Toggle Symptom Pills"]
+  Select -->|"POST /api/predict"| Predict["View Ranked ML Conditions & Clinical Guidance"]
+  Predict -->|"Click Save Check (POST /api/checks)"| Persist[("Saved in Neon PostgreSQL")]
+  Predict -->|"Click Ask AI about Condition"| Chat["Switch to AI Chatbot Tab & Stream Nemotron Guidance"]
+  Persist --> History["Open Check History Tab"]
+  History -->|"Click Edit"| Edit["Toggle Symptoms -> Live Re-Prediction -> Save Updated Check (PUT /api/checks/:id)"]
+  History -->|"Click Delete Record"| Confirm{"Confirm Removal Dialog"}
+  Confirm -->|"Keep Record"| History
+  Confirm -->|"Confirm (DELETE /api/checks/:id)"| Removed["Record Removed from DB"]
 ```
 
-### 1. Frontend (`client/`)
-Built from scratch using React 19 + Vite and custom CSS tokens (no UI frameworks):
-- **Symptom Records & Directory (`CatalogBrowser.jsx`)**: Searchable catalog of 36 symptoms and 18 diseases with loading states, severity badges, precautions, and guidance.
-- **Symptom Check & Instant Predictions (`SymptomSelector.jsx`, `PredictionPanel.jsx`)**: Select symptoms by search/category, get instant ML predictions, inspect matched symptoms & disease details, and persist checks.
-- **Symptom Update (`CheckHistoryList.jsx`)**: Edit any saved check's symptoms — predictions recalculate live and update in Neon PostgreSQL (`PUT /api/checks/:id`).
-- **Record Removal (`ConfirmDialog.jsx`)**: Accessible confirmation dialog before deleting any saved check (`DELETE /api/checks/:id`).
-- **AI Medical Chatbot (`AiChatbot.jsx`)**: Live SSE-streaming clinical assistant powered by NVIDIA Nemotron via OpenRouter, automatically grounded on selected symptoms and ML predictions.
+---
 
-### 2. Backend (`server/`)
-Minimal Express.js API:
-- `GET /api/health` — Database connectivity & trained ML evaluation metrics
-- `GET /api/symptoms?q=` — Read & search symptoms
-- `GET /api/diseases?q=` — Read & search diseases with linked symptom weights
-- `POST /api/predict` — Real-time disease prediction from symptom IDs
-- `GET /api/checks` — List saved symptom checks
-- `POST /api/checks` — Create and persist a new symptom check
-- `PUT /api/checks/:id` — Update selected symptoms & recalculate diagnosis
-- `DELETE /api/checks/:id` — Remove a saved symptom check
-- `POST /api/chat` — Stream NVIDIA Nemotron AI responses over SSE
+## Database Schema & Interaction Design
 
-### 3. Machine Learning Pipeline (`ml/`)
-- `ml/generate_dataset.py` generates 900 multi-symptom patient records across 18 diseases (`ml/dataset/symptom_disease_dataset.csv`).
-- `ml/train.py` validates data, performs a stratified 80/20 train/test split before fitting, trains & compares **Bernoulli Naive Bayes** and **Softmax Logistic Regression** from scratch, and exports the top-scoring model artifact (`ml/trained_model.json`).
-- **Held-out Test Metrics** (`bernoulli_naive_bayes`): `97.78%` Accuracy, `100%` Top-3 Accuracy, `0.9774` Macro-F1.
+The Neon PostgreSQL schema ([`server/db/schema.sql`](server/db/schema.sql)) separates the **3NF clinical reference catalog** (`symptoms`, `diseases`, `disease_symptoms`) from **user diagnostic logs** (`symptom_checks`).
 
-### 4. PostgreSQL Schema (`server/db/schema.sql`)
-- `symptoms` — 36 canonical symptom features
-- `diseases` — 18 medical conditions with severity, precautions, and doctor guidance
-- `disease_symptoms` — Many-to-many clinical association weights
-- `symptom_checks` — Persistent user check history (`selected_symptom_ids`, `predicted_disease_name`, `confidence`, `top_predictions`, `notes`, timestamps)
+### Entity-Relationship Diagram
+
+```mermaid
+erDiagram
+  SYMPTOMS {
+    serial id PK
+    text slug UK
+    text name
+    text category
+    text description
+    integer severity_weight
+  }
+  DISEASES {
+    serial id PK
+    text slug UK
+    text name
+    text category
+    text description
+    text severity
+    text precautions
+    text when_to_see_doctor
+  }
+  DISEASE_SYMPTOMS {
+    integer disease_id PK, FK
+    integer symptom_id PK, FK
+    numeric weight
+  }
+  SYMPTOM_CHECKS {
+    serial id PK
+    text patient_label
+    integer_array selected_symptom_ids
+    text_array selected_symptom_names
+    integer predicted_disease_id FK
+    text predicted_disease_name
+    numeric confidence
+    jsonb top_predictions
+    text notes
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  DISEASES ||--o{ DISEASE_SYMPTOMS : "has clinical weights"
+  SYMPTOMS ||--o{ DISEASE_SYMPTOMS : "mapped to"
+  DISEASES |o--o{ SYMPTOM_CHECKS : "primary prediction"
+```
+
+### Design Decisions & Interaction Flow
+- **Catalog Integrity & Idempotent Seeding**: `symptoms.slug` and `diseases.slug` act as canonical keys shared with the ML dataset (`ml/train.py`). Running `npm run db:seed` executes `INSERT ... ON CONFLICT (slug) DO UPDATE`, keeping Neon data synchronized without duplicate rows.
+- **Fast Search & History Reads**: Dedicated B-tree indexes (`idx_symptoms_name`, `idx_diseases_name`, `idx_symptom_checks_created`) optimize search lookups and reverse-chronological history queries.
+- **Denormalized Snapshot on `symptom_checks`**: Storing `selected_symptom_ids`, `selected_symptom_names`, `predicted_disease_name`, `confidence`, and `top_predictions` (`JSONB`) ensures historical check cards render in a single query without complex multi-table joins, while `predicted_disease_id` maintains referential linkage (`ON DELETE SET NULL`).
+- **CRUD Lifecycle**:
+  - **Read**: `GET /api/symptoms?q=` and `GET /api/diseases?q=` aggregate linked symptoms via `json_agg(...)` for the Directory.
+  - **Create**: `POST /api/checks` validates symptom IDs, runs ML inference, enriches metadata from `diseases`, and inserts a new row into `symptom_checks`.
+  - **Update**: `PUT /api/checks/:id` recalculates predictions for the edited `symptomIds`, updates `updated_at = NOW()`, and returns the refreshed record.
+  - **Delete**: `DELETE /api/checks/:id` removes the row after user confirmation in the UI dialog.
+
+---
+
+## Machine Learning Pipeline
+
+The ML module (`ml/`) trains a supervised multi-class classifier from scratch using Python's standard library:
+
+1. **Dataset Generation (`ml/generate_dataset.py`)**: Produces **900** balanced clinical samples (50 per condition across 18 diseases) over **36** binary symptom features in `ml/dataset/symptom_disease_dataset.csv`.
+2. **Strict Featurization & Evaluation (`ml/train.py`)**:
+   - Validates schema and audits for invalid/null rows.
+   - Performs a **stratified 80/20 train/test split** (720 train / 180 test) before fitting any parameters.
+   - Trains and benchmarks two models on the held-out test set:
+
+| Model | Test Accuracy | Top-3 Accuracy | Macro-F1 | Selected |
+| :--- | :---: | :---: | :---: | :---: |
+| **Bernoulli Naive Bayes** ($\alpha = 1.0$) | **97.78%** | **100.0%** | **0.9774** | **Yes** |
+| Softmax Logistic Regression (L2 reg.) | 97.22% | 100.0% | 0.9717 | — |
+
+3. **Artifact Serving (`ml/trained_model.json` -> `server/services/mlPredictor.js`)**: Exports learned log-priors and feature log-likelihoods to JSON so the Node.js backend computes calibrated softmax probabilities in memory with zero external ML runtime overhead.
+
+---
+
+## Project Structure
+
+```text
+Medical Symptom Checker/
+├── .env.example                          # Environment variable template (secrets kept in local .env)
+├── .gitignore                            # Ignores .env, node_modules, dist, and Python cache
+├── README.md
+├── docs/
+│   └── screenshots/                      # UI walkthrough screenshots
+│       ├── ai-chatbot.png
+│       ├── check-history.jpg
+│       ├── directory.jpg
+│       └── symptom-checker.jpg
+├── ml/
+│   ├── dataset/
+│   │   └── symptom_disease_dataset.csv   # 900-row labeled diagnostic dataset
+│   ├── generate_dataset.py               # Reproducible dataset generator
+│   ├── train.py                          # Stratified split, training, evaluation & JSON export
+│   └── trained_model.json                # Exported Bernoulli Naive Bayes artifact & metrics
+├── server/
+│   ├── package.json
+│   ├── index.js                          # Express app entry point, CORS & error handler
+│   ├── db/
+│   │   ├── clinicalCatalog.js            # Canonical 36 symptoms & 18 diseases definitions
+│   │   ├── pool.js                       # Neon PostgreSQL connection pool
+│   │   ├── schema.sql                    # Relational DDL (tables & indexes)
+│   │   └── seed.js                       # Idempotent schema creation & data seeding script
+│   ├── routes/
+│   │   └── api.js                        # REST & SSE routes (/api/*)
+│   └── services/
+│       ├── aiAdvisor.js                  # OpenRouter NVIDIA Nemotron streaming integration
+│       └── mlPredictor.js                # In-memory ML inference & ranking
+└── client/
+    ├── index.html                        # Fonts, favicon & document metadata
+    ├── package.json
+    ├── vite.config.js                    # Vite dev server & /api proxy to Express
+    ├── public/
+    │   ├── logo.png                      # Application logo & favicon
+    │   └── images/                       # Editorial hero illustrations
+    └── src/
+        ├── main.jsx
+        ├── App.jsx                       # Root layout, navigation tabs & shared state
+        ├── services/
+        │   └── api.js                    # Fetch wrapper & SSE stream reader
+        ├── styles/
+        │   └── app.css                   # Custom design tokens & responsive layout styles
+        └── components/
+            ├── AiChatbot.jsx             # Dedicated NVIDIA Nemotron streaming chat view
+            ├── CheckHistoryView.jsx      # Saved checks list + live inline symptom editor
+            ├── ConfirmDialog.jsx         # Accessible delete confirmation modal
+            ├── DirectoryView.jsx         # Searchable diseases & symptom glossary view
+            ├── LoadingState.jsx          # Skeleton card & inline loading states
+            ├── SearchInput.jsx           # Controlled search bar with single clear button
+            ├── SeverityBadge.jsx         # Care urgency badge (Low / Moderate / High)
+            └── SymptomCheckerView.jsx    # Symptom selector & live ML prediction cards
+```
+
+---
+
+## API Endpoints Overview
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Verifies Neon PostgreSQL connectivity and returns trained ML evaluation metrics |
+| `GET` | `/api/symptoms?q=` | Lists or searches symptoms by name, category, or description |
+| `GET` | `/api/diseases?q=` | Lists or searches diseases with aggregated symptom associations |
+| `POST` | `/api/predict` | Runs live ML inference on `{ symptomIds }` and returns ranked disease details |
+| `GET` | `/api/checks` | Retrieves all saved symptom check records ordered by most recently updated |
+| `POST` | `/api/checks` | Creates and persists a new symptom check in Neon PostgreSQL |
+| `PUT` | `/api/checks/:id` | Updates selected symptoms/label/notes and recalculates diagnosis in Neon |
+| `DELETE` | `/api/checks/:id` | Deletes a symptom check record by ID |
+| `POST` | `/api/chat` | Streams NVIDIA Nemotron AI responses (`text/event-stream`) grounded on active context |
+
+---
 
 ## Local Setup
 
-1. Configure `.env` in the repository root (see `.env.example`):
-   ```env
-   DATABASE_URL=postgresql://...
-   OPENROUTER_API_KEY=sk-or-v1-...
-   OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
-   PORT=5000
-   CLIENT_ORIGIN=http://localhost:5173
-   ```
-2. Seed Neon PostgreSQL:
-   ```bash
-   cd server && npm install && npm run db:seed
-   ```
-3. (Optional) Retrain the ML model:
-   ```bash
-   python ml/generate_dataset.py && python ml/train.py
-   ```
-4. Start backend and frontend in separate terminals:
-   ```bash
-   cd server && npm run dev
-   cd client && npm install && npm run dev
-   ```
+### 1. Configure Environment Variables
+Copy `.env.example` to `.env` in the repository root and populate your credentials:
+
+```env
+DATABASE_URL=postgresql://<user>:<password>@<neon-host>/neondb?sslmode=require
+OPENROUTER_API_KEY=sk-or-v1-...
+OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
+PORT=5000
+CLIENT_ORIGIN=http://localhost:5173
+```
+
+### 2. Install Dependencies & Seed Neon PostgreSQL
+```bash
+cd server
+npm install
+npm run db:seed
+```
+
+### 3. (Optional) Regenerate Dataset & Retrain the ML Model
+```bash
+python ml/generate_dataset.py
+python ml/train.py
+```
+
+### 4. Run Backend and Frontend
+In terminal 1 (Express API on port `5000`):
+```bash
+cd server
+npm run dev
+```
+
+In terminal 2 (React Vite dev server on port `5173`):
+```bash
+cd client
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` in your browser.
+
+---
+
+> **Medical Disclaimer:** This application is built for educational and demonstration purposes only. ML predictions and AI assistant responses are informational and not a substitute for professional medical diagnosis or emergency care.
