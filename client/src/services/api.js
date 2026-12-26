@@ -1,4 +1,7 @@
-const API_BASE = '/api';
+const rawEnvUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const API_BASE = rawEnvUrl
+  ? (rawEnvUrl.endsWith('/api') ? rawEnvUrl : `${rawEnvUrl}/api`)
+  : '/api';
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -56,7 +59,8 @@ export const api = {
     });
 
     if (!res.ok || !res.body) {
-      throw new Error(`Chat service failed (${res.status})`);
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.message || `Chat service failed (${res.status})`);
     }
 
     const reader = res.body.getReader();

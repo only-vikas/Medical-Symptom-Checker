@@ -287,4 +287,47 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
+## Deploying on Render (Backend + Frontend)
+
+This repository includes a [`render.yaml`](render.yaml) Blueprint to deploy both services on Render, or you can configure them manually in the Render Dashboard:
+
+### Option A: Deploy via `render.yaml` Blueprint
+1. Push your repository to GitHub and open **Render Dashboard -> New -> Blueprint**.
+2. Select `only-vikas/Medical-Symptom-Checker`.
+3. Provide the prompted secret environment variables (`DATABASE_URL`, `OPENROUTER_API_KEY`, `CLIENT_ORIGIN`, `VITE_API_URL`).
+
+### Option B: Manual Setup on Render
+
+#### 1. Deploy Backend (Render Web Service)
+- **Root Directory**: *(leave blank — repo root, so `server/` can read `ml/trained_model.json`)*
+- **Runtime**: `Node`
+- **Build Command**: `cd server && npm install`
+- **Start Command**: `cd server && npm start`
+- **Health Check Path**: `/api/health`
+- **Environment Variables**:
+  - `NODE_ENV=production`
+  - `DATABASE_URL=<your Neon PostgreSQL connection string>`
+  - `OPENROUTER_API_KEY=<your OpenRouter API key>`
+  - `OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free`
+  - `CLIENT_ORIGIN=https://<your-frontend>.onrender.com`
+
+#### 2. Deploy Frontend (Render Static Site)
+- **Root Directory**: *(leave blank)*
+- **Build Command**: `cd client && npm install && npm run build`
+- **Publish Directory**: `client/dist`
+- **Rewrite Rule**: `/*` -> `/index.html` (`Rewrite`)
+- **Environment Variables**:
+  - `VITE_API_URL=https://<your-backend>.onrender.com`
+
+> After deploying the Static Site, copy its `https://...onrender.com` URL back into the Backend's `CLIENT_ORIGIN` variable (comma-separated if multiple origins) and redeploy/save so CORS allows browser requests.
+
+### Automated Tests
+Run the end-to-end API & edge-case suite (Node's built-in test runner):
+```bash
+cd server
+npm test
+```
+
+---
+
 > **Medical Disclaimer:** This application is built for educational and demonstration purposes only. ML predictions and AI assistant responses are informational and not a substitute for professional medical diagnosis or emergency care.

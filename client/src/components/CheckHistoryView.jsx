@@ -31,6 +31,7 @@ export default function CheckHistoryView({
   const [livePredictions, setLivePredictions] = useState([]);
   const [predicting, setPredicting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [updateToast, setUpdateToast] = useState('');
   const [error, setError] = useState('');
 
   // Auto-select the latest check for inline editing when records load
@@ -107,12 +108,14 @@ export default function CheckHistoryView({
     if (!editingId || draftIds.length === 0) return;
     setSaving(true);
     setError('');
+    setUpdateToast('');
     try {
       await onUpdateCheck(editingId, {
         symptomIds: draftIds,
         patientLabel: draftLabel,
         notes: draftNotes
       });
+      setUpdateToast(`Updated Check #${editingId} in Neon PostgreSQL.`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -157,6 +160,19 @@ export default function CheckHistoryView({
       </section>
 
       {error && <div className="tp-alert-error">{error}</div>}
+      {updateToast && (
+        <div className="tp-toast-success" role="status">
+          <strong>{updateToast}</strong>
+          <button
+            type="button"
+            onClick={() => setUpdateToast('')}
+            aria-label="Dismiss update notification"
+            style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Split 7/5 Layout matching Stitch Check History */}
       <div className="tp-split-7-5">
