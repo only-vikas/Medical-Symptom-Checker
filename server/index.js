@@ -8,22 +8,135 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
+const isProduction = process.env.NODE_ENV === 'production';
 
-app.use(cors({
-  origin: process.env.CLIENT_ORIGIN || 'http://localhost:5173'
-}));
-app.use(express.json());
+// Trust Render / reverse-proxy headers for accurate client IP & HTTPS detection
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Security headers
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (isProduction) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Strict comma-separated CORS allowlist
+const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      // Allow non-browser / server-to-server / curl requests with no Origin header
+      if (!origin) return callback(null, true);
+      const normalized = origin.replace(/\/+$/, '');
+      if (allowedOrigins.includes(normalized)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS policy blocked origin: ${origin}`));
+    },
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+  })
+);
+
+// Lightweight in-memory sliding-window rate limiter
+function createRateLimiter({ windowMs, maxRequests, message }) {
+  const hits = new Map();
+
+  // Periodic cleanup to prevent unbounded memory growth
+  const timer = setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of hits.entries()) {
+      if (now > entry.resetAt) hits.delete(key);
+    }
+  }, windowMs);
+  timer.unref();
+
+  return (req, res, next) => {
+    const key = req.ip || 'unknown';
+    const now = Date.now();
+    const record = hits.get(key);
+
+    if (!record || now > record.resetAt) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+
+    record.count += 1;
+    if (record.count > maxRequests) {
+      res.setHeader('Retry-After', String(Math.ceil((record.resetAt - now) / 1000)));
+      return res.status(429).json({ message });
+    }
+    return next();
+  };
+}
+
+app.use(express.json({ limit: '64kb' }));
+
+// Handle malformed JSON request bodies cleanly
+app.use((err, _req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Malformed JSON request body.' });
+  }
+  if (err && err.message && err.message.startsWith('CORS policy blocked')) {
+    return res.status(403).json({ message: err.message });
+  }
+  return next(err);
+});
+
+app.use(
+  '/api',
+  createRateLimiter({
+    windowMs: 60 * 1000,
+    maxRequests: 120,
+    message: 'Too many API requests. Please wait a minute and try again.'
+  })
+);
+
+app.use(
+  '/api/chat',
+  createRateLimiter({
+    windowMs: 60 * 1000,
+    maxRequests: 20,
+    message: 'AI chat rate limit reached. Please wait a moment before sending more messages.'
+  })
+);
+
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'Medical Symptom Checker API',
+    status: 'running',
+    health: '/api/health'
+  });
+});
 
 app.use('/api', apiRouter);
+
+app.use((_req, res) => {
+  res.status(404).json({ message: 'API route not found.' });
+});
 
 app.use((err, _req, res, _next) => {
   console.error('Unhandled API error:', err);
   res.status(500).json({
     message: 'Internal server error',
-    detail: process.env.NODE_ENV === 'development' ? err.message : undefined
+    detail: !isProduction ? err.message : undefined
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Medical Symptom Checker API running at http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Medical Symptom Checker API running at http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

@@ -5,6 +5,40 @@ const { streamMedicalChat } = require('../services/aiAdvisor');
 
 const router = express.Router();
 
+const MAX_QUERY_LEN = 100;
+const MAX_LABEL_LEN = 80;
+const MAX_NOTES_LEN = 500;
+const MAX_SYMPTOMS_PER_CHECK = 36;
+
+function parsePositiveIntIds(rawList) {
+  if (!Array.isArray(rawList)) return null;
+  const valid = [];
+  const seen = new Set();
+  for (const item of rawList) {
+    const num = Number(item);
+    if (!Number.isInteger(num) || num <= 0) {
+      return null;
+    }
+    if (!seen.has(num)) {
+      seen.add(num);
+      valid.push(num);
+    }
+  }
+  return valid;
+}
+
+function sanitizeSearchQuery(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, MAX_QUERY_LEN).replace(/[%_\\]/g, '\\$&');
+}
+
+function sanitizeText(raw, fallback, maxLen) {
+  if (raw === undefined || raw === null) return fallback;
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw.trim().slice(0, maxLen);
+  return cleaned || fallback;
+}
+
 /**
  * Helper: enriches ML probability outputs with full disease metadata from Neon DB
  * and calculates symptom overlap ratio for clinical transparency.
@@ -75,6 +109,7 @@ router.get('/health', async (_req, res) => {
     res.json({
       status: 'ok',
       database: 'connected',
+      environment: process.env.NODE_ENV || 'development',
       model: getModelMetadata()
     });
   } catch (err) {
@@ -85,11 +120,11 @@ router.get('/health', async (_req, res) => {
 // 1. READ & SEARCH symptoms
 router.get('/symptoms', async (req, res, next) => {
   try {
-    const q = (req.query.q || '').trim();
+    const q = sanitizeSearchQuery(req.query.q);
     const { rows } = await pool.query(
       `SELECT id, slug, name, category, description, severity_weight
        FROM symptoms
-       WHERE ($1 = '' OR name ILIKE $2 OR category ILIKE $2 OR description ILIKE $2)
+       WHERE ($1 = '' OR name ILIKE $2 ESCAPE '\\' OR category ILIKE $2 ESCAPE '\\' OR description ILIKE $2 ESCAPE '\\')
        ORDER BY category, name`,
       [q, `%${q}%`]
     );
@@ -102,7 +137,7 @@ router.get('/symptoms', async (req, res, next) => {
 // 1. READ & SEARCH diseases (with linked symptoms)
 router.get('/diseases', async (req, res, next) => {
   try {
-    const q = (req.query.q || '').trim();
+    const q = sanitizeSearchQuery(req.query.q);
     const { rows } = await pool.query(
       `SELECT d.id, d.slug, d.name, d.category, d.description, d.severity,
               d.precautions, d.when_to_see_doctor,
@@ -116,7 +151,7 @@ router.get('/diseases', async (req, res, next) => {
        FROM diseases d
        LEFT JOIN disease_symptoms ds ON ds.disease_id = d.id
        LEFT JOIN symptoms s ON s.id = ds.symptom_id
-       WHERE ($1 = '' OR d.name ILIKE $2 OR d.category ILIKE $2 OR d.description ILIKE $2)
+       WHERE ($1 = '' OR d.name ILIKE $2 ESCAPE '\\' OR d.category ILIKE $2 ESCAPE '\\' OR d.description ILIKE $2 ESCAPE '\\')
        GROUP BY d.id
        ORDER BY d.name`,
       [q, `%${q}%`]
@@ -130,18 +165,31 @@ router.get('/diseases', async (req, res, next) => {
 // Instant ML prediction preview (used during Create & Update)
 router.post('/predict', async (req, res, next) => {
   try {
-    const symptomIds = Array.isArray(req.body.symptomIds)
-      ? req.body.symptomIds.map(Number).filter(Number.isInteger)
-      : [];
+    const body = req.body || {};
+    if (!Array.isArray(body.symptomIds)) {
+      return res.status(400).json({ message: 'symptomIds must be an array of positive integers.' });
+    }
+
+    const symptomIds = parsePositiveIntIds(body.symptomIds);
+    if (symptomIds === null) {
+      return res.status(400).json({ message: 'symptomIds must contain only positive integers.' });
+    }
 
     if (symptomIds.length === 0) {
       return res.json({ selectedSymptoms: [], predictions: [] });
     }
 
+    if (symptomIds.length > MAX_SYMPTOMS_PER_CHECK) {
+      return res.status(400).json({ message: `At most ${MAX_SYMPTOMS_PER_CHECK} symptoms can be submitted.` });
+    }
+
     const result = await enrichPredictions(symptomIds);
-    res.json(result);
+    if (result.selectedSymptoms.length === 0) {
+      return res.status(404).json({ message: 'None of the provided symptom IDs were found.' });
+    }
+    return res.json(result);
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -164,14 +212,19 @@ router.get('/checks', async (_req, res, next) => {
 // 2. CREATE a new symptom check record
 router.post('/checks', async (req, res, next) => {
   try {
-    const symptomIds = Array.isArray(req.body.symptomIds)
-      ? [...new Set(req.body.symptomIds.map(Number).filter(Number.isInteger))]
-      : [];
-    const patientLabel = (req.body.patientLabel || 'Self Check').trim() || 'Self Check';
-    const notes = (req.body.notes || '').trim();
+    const body = req.body || {};
+    const symptomIds = parsePositiveIntIds(body.symptomIds);
+    if (symptomIds === null || symptomIds.length === 0) {
+      return res.status(400).json({ message: 'Please select at least one valid symptom.' });
+    }
+    if (symptomIds.length > MAX_SYMPTOMS_PER_CHECK) {
+      return res.status(400).json({ message: `At most ${MAX_SYMPTOMS_PER_CHECK} symptoms allowed.` });
+    }
 
-    if (symptomIds.length === 0) {
-      return res.status(400).json({ message: 'Please select at least one symptom.' });
+    const patientLabel = sanitizeText(body.patientLabel, 'Self Check', MAX_LABEL_LEN);
+    const notes = sanitizeText(body.notes, '', MAX_NOTES_LEN);
+    if (patientLabel === null || notes === null) {
+      return res.status(400).json({ message: 'patientLabel and notes must be strings.' });
     }
 
     const { selectedSymptoms, predictions } = await enrichPredictions(symptomIds);
@@ -208,9 +261,9 @@ router.post('/checks', async (req, res, next) => {
       ]
     );
 
-    res.status(201).json({ check: rows[0], predictions });
+    return res.status(201).json({ check: rows[0], predictions });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -218,18 +271,23 @@ router.post('/checks', async (req, res, next) => {
 router.put('/checks/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id)) {
+    if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ message: 'Invalid check ID.' });
     }
 
-    const symptomIds = Array.isArray(req.body.symptomIds)
-      ? [...new Set(req.body.symptomIds.map(Number).filter(Number.isInteger))]
-      : [];
-    const patientLabel = (req.body.patientLabel || 'Self Check').trim() || 'Self Check';
-    const notes = (req.body.notes || '').trim();
+    const body = req.body || {};
+    const symptomIds = parsePositiveIntIds(body.symptomIds);
+    if (symptomIds === null || symptomIds.length === 0) {
+      return res.status(400).json({ message: 'Please keep at least one valid symptom.' });
+    }
+    if (symptomIds.length > MAX_SYMPTOMS_PER_CHECK) {
+      return res.status(400).json({ message: `At most ${MAX_SYMPTOMS_PER_CHECK} symptoms allowed.` });
+    }
 
-    if (symptomIds.length === 0) {
-      return res.status(400).json({ message: 'Please keep at least one symptom.' });
+    const patientLabel = sanitizeText(body.patientLabel, 'Self Check', MAX_LABEL_LEN);
+    const notes = sanitizeText(body.notes, '', MAX_NOTES_LEN);
+    if (patientLabel === null || notes === null) {
+      return res.status(400).json({ message: 'patientLabel and notes must be strings.' });
     }
 
     const { selectedSymptoms, predictions } = await enrichPredictions(symptomIds);
@@ -276,9 +334,9 @@ router.put('/checks/:id', async (req, res, next) => {
       return res.status(404).json({ message: 'Symptom check record not found.' });
     }
 
-    res.json({ check: rows[0], predictions });
+    return res.json({ check: rows[0], predictions });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -286,7 +344,7 @@ router.put('/checks/:id', async (req, res, next) => {
 router.delete('/checks/:id', async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id)) {
+    if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ message: 'Invalid check ID.' });
     }
 
@@ -295,9 +353,9 @@ router.delete('/checks/:id', async (req, res, next) => {
       return res.status(404).json({ message: 'Symptom check record not found.' });
     }
 
-    res.json({ deletedId: id });
+    return res.json({ deletedId: id });
   } catch (err) {
-    next(err);
+    return next(err);
   }
 });
 
@@ -309,23 +367,48 @@ router.post('/chat', async (req, res) => {
     return res.status(400).json({ message: 'messages array is required.' });
   }
 
+  const validMessages = messages.filter(
+    (m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0
+  );
+  if (validMessages.length === 0) {
+    return res.status(400).json({ message: 'At least one non-empty message is required.' });
+  }
+
+  const controller = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      controller.abort();
+    }
+  });
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
 
   try {
     await streamMedicalChat({
-      messages,
+      messages: validMessages,
       context,
+      signal: controller.signal,
       onToken: (token) => {
-        res.write(`data: ${JSON.stringify({ token })}\n\n`);
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ token })}\n\n`);
+        }
       }
     });
-    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-    res.end();
+    if (!res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    }
   } catch (err) {
-    res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
-    res.end();
+    if (err.name !== 'AbortError' && !res.writableEnded) {
+      res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
+    }
+  } finally {
+    if (!res.writableEnded) {
+      res.end();
+    }
   }
 });
 

@@ -28,7 +28,7 @@ function buildSystemPrompt({ selectedSymptoms = [], predictions = [] }) {
  * Streams chat completions from OpenRouter (nvidia/nemotron-3.5-super-vl:free)
  * and forwards text tokens to the provided callback.
  */
-async function streamMedicalChat({ messages = [], context = {}, onToken }) {
+async function streamMedicalChat({ messages = [], context = {}, onToken, signal }) {
   const apiKey = process.env.OPENROUTER_API_KEY;
   const model = process.env.OPENROUTER_MODEL || 'nvidia/nemotron-3.5-super-vl:free';
 
@@ -47,6 +47,7 @@ async function streamMedicalChat({ messages = [], context = {}, onToken }) {
 
   const response = await fetch(OPENROUTER_URL, {
     method: 'POST',
+    signal,
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
