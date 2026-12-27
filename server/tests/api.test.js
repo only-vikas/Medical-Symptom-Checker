@@ -52,7 +52,7 @@ describe('Medical Symptom Checker API & Edge Cases', () => {
     assert.equal(headers.get('x-powered-by'), null);
   });
 
-  it('handles unknown routes, disallowed CORS origins, and malformed JSON', async () => {
+  it('handles unknown routes, disallowed CORS origins, same-origin requests, and malformed JSON', async () => {
     const notFound = await jsonReq('/does-not-exist');
     assert.equal(notFound.status, 404);
 
@@ -60,6 +60,17 @@ describe('Medical Symptom Checker API & Edge Cases', () => {
       headers: { Origin: 'https://evil-site.example.com' }
     });
     assert.equal(corsBlocked.status, 403);
+
+    const sameHostOrigin = new URL(baseUrl).origin;
+    const sameOriginOk = await jsonReq('/health', {
+      headers: { Origin: sameHostOrigin }
+    });
+    assert.equal(sameOriginOk.status, 200);
+
+    const rootRes = await fetch(sameHostOrigin + '/');
+    assert.equal(rootRes.status, 200);
+    const rootHtml = await rootRes.text();
+    assert.ok(rootHtml.includes('<title>Medical Symptom Checker</title>'));
 
     const badJsonRes = await fetch(`${baseUrl}/predict`, {
       method: 'POST',

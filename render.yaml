@@ -1,10 +1,10 @@
-# Render Blueprint — deploys both Backend Web Service and Frontend Static Site
+# Render Blueprint — single-service full-stack deployment (Express serves React build + API)
 services:
   - type: web
-    name: medical-symptom-checker-api
+    name: medical-symptom-checker
     runtime: node
     plan: free
-    buildCommand: cd server && npm install
+    buildCommand: cd server && npm install && cd ../client && npm install && npm run build
     startCommand: cd server && npm start
     healthCheckPath: /api/health
     envVars:
@@ -16,18 +16,3 @@ services:
         sync: false
       - key: OPENROUTER_MODEL
         value: nvidia/nemotron-3.5-super-vl:free
-      - key: CLIENT_ORIGIN
-        sync: false
-
-  - type: web
-    name: medical-symptom-checker-ui
-    runtime: static
-    buildCommand: cd client && npm install && npm run build
-    staticPublishPath: client/dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_URL
-        sync: false
