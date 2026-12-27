@@ -295,7 +295,7 @@ Express automatically serves the built React app (`client/dist`) alongside `/api
 2. Configure:
    - **Root Directory**: *(leave blank)*
    - **Runtime**: `Node`
-   - **Build Command**: `cd server && npm install && cd ../client && npm install && npm run build`
+   - **Build Command**: `cd server && npm install && cd ../client && npm install --include=dev && npm run build`
    - **Start Command**: `cd server && npm start`
    - **Health Check Path**: `/api/health`
 3. Set **Environment Variables**:
